@@ -3,6 +3,7 @@ import numpy as np
 from layout import (STUDENT, INSTRUCTOR, ENGAGEMENT, INTER,
                     STUDENT_COLS, INSTRUCTOR_COLS, ENGAGEMENT_COLS, INTER_COLS)
 from image_prep import OUT_DIR, ink_mask, black_on_white
+from vlm import count_tallies 
 
 # A box is checked if more than this fraction of it is ink
 CHECK_THRESHOLD = 0.02            # was 0.03 - light pencil X's cover a bit less of the box
@@ -235,6 +236,45 @@ def inter_crops(page, labels):
                 "image": black_on_white(crop_cell(page, row, col)),  # the enlarged cell
             })
     return crops
+
+def read_tallies(page, labels):
+    """Count the tallies in every InterI / InterT cell of one page.
+
+    page:   one page dict from prepare_pages
+    labels: the interval label of each interval row, top to bottom (same as read_page)
+
+    Returns one dict per interval, top to bottom - the same shape as read_page:
+      [{"interval": "60-62", "E_InterI": 0, "E_InterT": 2},
+       {"interval": "62-64", "E_InterI": 1, "E_InterT": 0},
+       ...]
+    A count is an int, or None if the model's answer couldn't be used (needs review).
+    Blank cells are 0 without asking the model (see vlm.count_tallies).
+    Raises ValueError if the page has a different number of interval rows than labels.
+    """
+    interval_rows = page["interval_rows"]
+
+    if len(labels) != len(interval_rows):
+        raise ValueError(
+            f"{page['source']}: {len(interval_rows)} interval rows "
+            f"but {len(labels)} labels"
+        )
+
+    rows = []
+
+    for i in range(len(interval_rows)):
+        row = interval_rows[i]                # row number, e.g. 2
+        interval = labels[i]                  # its label,  e.g. "60-62"
+
+        result = {"interval": interval}       # start this interval's dictionary
+
+        for col, name in INTER_NAMES:         # (31, "E_InterI"), (32, "E_InterT")
+            image = black_on_white(crop_cell(page, row, col))   # cut, enlarge, clean
+            count = count_tallies(image)                        # 0 if blank, else ask the model
+            result[name] = count
+
+        rows.append(result)
+
+    return rows
 
 
 #debug

@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from extract import read_page, CODE_NAMES
+from extract import read_page, read_tallies, CODE_NAMES, INTER_NAMES
+from vlm import VLM_MODEL
 from layout import INTERVALS
 
 def observation_rows(observation, name):
@@ -14,21 +15,43 @@ def observation_rows(observation, name):
     name:        what to call this observation, e.g. "obs01_obs1"
 
     Returns one row dict per 2-minute interval, in time order
-    (25 for 50 min, 40 for 80 min, 55 for 110 min), each with three extra
-    keys: "observation", "obs_type" and "source".
+    (25 for 50 min, 40 for 80 min, 55 for 110 min): the checkboxes from
+    read_page plus E_InterI / E_InterT from read_tallies.
     """
-    obs_type, pages = observation
+    obs_type, pages = observation                           # e.g. 80, [page_1, page_2, page_3]
 
     rows = []
+
     for page_number, page in enumerate(pages, start=1):     # 1, 2, 3, ...
         labels = INTERVALS[obs_type][page_number]           # e.g. INTERVALS[80][3] = "60-62" ... "78-80"
-        rows += read_page(page, labels)                     # this page's intervals, in order
+
+        page_rows = read_page(page, labels)                 # checkboxes: one dict per interval
+        tallies = read_tallies(page, labels)                # InterI / InterT: same shape, same order
+
+        for i in range(len(page_rows)):                     # the same interval in both lists
+            # Add E_InterI and E_InterT into the checkbox row
+            page_rows[i].update(tallies[i])                 # e.g. {..., "E_H": 0, "E_InterI": 0, "E_InterT": 2}
+
+            # Check whether the VLM failed to read either tally column
+            unsure = []
+
+            for _, column in INTER_NAMES:                   # (31, "E_InterI"), (32, "E_InterT")
+                if tallies[i][column] is None:              # None = the model's reply couldn't be used
+                    unsure.append(column)                   # not "name": that's the observation's name
+
+            # Empty string means everything was read successfully
+            page_rows[i]["needs_review"] = " ".join(unsure)     # e.g. "" or "E_InterT"
+
+        # Add this page's finished intervals into the full observation
+        rows += page_rows                                   # this page's intervals, in order
 
     sources = " + ".join(page["source"] for page in pages)  # e.g. "obs01.pdf p1 + obs01.pdf p2 + ..."
+
     for row in rows:
         row["observation"] = name                           # which class
         row["obs_type"] = obs_type                          # 50 / 80 / 110 min
         row["source"] = sources                             # which pages, to find the paper
+        row["vlm_model"] = VLM_MODEL                        # which model counted the tallies
 
     return rows
 
@@ -62,8 +85,13 @@ def build_table(observations):
 
     table = pd.DataFrame(all_rows)
 
+    # Tally counts: whole numbers, but None (needs review) must stay empty -
+    # "Int64" (capital I) is pandas' whole-number type that allows empty cells
+    for _, column in INTER_NAMES:                             # "E_InterI", "E_InterT"
+        table[column] = table[column].astype("Int64")
+
     # Put the columns in a sensible order: labels first, then every code
-    columns = ["observation", "obs_type", "source", "interval"] + [name for _, name in CODE_NAMES]
+    columns = ["observation", "obs_type", "source", "interval"] + [name for _, name in CODE_NAMES] + [name for _, name in INTER_NAMES] + ["needs_review", "vlm_model"]
     return table[columns]
 
 

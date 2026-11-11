@@ -174,7 +174,6 @@ def black_on_white(gray):
     """Gray crop -> clean black strokes on pure white paper (for the vision model).
 
     1. ink_mask: faint pencil -> solid ink, light grey noise -> paper
-    2. clear a thin strip along the edges (grid-line fringe is not a stroke)
     3. close with a tall thin kernel: joins dashed / double-edged strokes into one line
     4. remove tiny specks
     Returns black ink (0) on white paper (255).
@@ -335,7 +334,7 @@ def prepare_pages(file_names, debug_dir=None):
         table = warp_table(upright, corners) 
 
         try:
-            row_lines, col_lines, interval_rows = measure_table(threshold(table))
+            row_lines, col_lines, interval_rows = measure_table(ink_mask(table))
             role = page_role(row_lines, interval_rows, binary, corners)
         except ValueError as e:
             # Same error, but with the page's label so the user knows WHICH page

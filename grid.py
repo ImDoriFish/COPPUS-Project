@@ -8,6 +8,10 @@ from layout import COL_LINE_COUNT, ROLE_INTERVALS
 # longer straight lines stay. (Need tunning)
 STICK_LENGTH = 100
 
+# Thicken found lines by this many pixels across their direction, so a slightly
+# tilted or bent line (paper not flat in the scanner) still counts as one line
+LINE_TOLERANCE = 15
+
 # A row (or column) counts as a line if more than this fraction of it is white.
 MIN_FILL = 0.3 
 
@@ -30,6 +34,16 @@ def find_lines(binary, direction):
 
     #Modify the threshold image so that the kernel fit on the line (basicly modifying the image so it only contain the grid line (numpy Array))
     only_lines = cv2.morphologyEx(binary, cv2.MORPH_OPEN, stick)
+
+    #---------------thicken the lines, so slanted lines still count--------------------
+    # Every ink pixel also paints LINE_TOLERANCE/2 pixels above and below it (for
+    # horizontal lines), so the pieces of a slanted line overlap in the same rows
+    if direction == "horizontal":
+        thick = cv2.getStructuringElement(cv2.MORPH_RECT, (1, LINE_TOLERANCE))   # 1 wide, 15 tall
+    else:
+        thick = cv2.getStructuringElement(cv2.MORPH_RECT, (LINE_TOLERANCE, 1))   # 15 wide, 1 tall
+    only_lines = cv2.dilate(only_lines, thick)
+
 
     #--------------count white pixels in every row (or column)----------------------
     if direction == "horizontal":

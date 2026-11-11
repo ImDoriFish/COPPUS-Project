@@ -2,6 +2,10 @@ import ollama
 from ollama import ChatResponse
 import re
 import cv2
+import numpy as np
+
+# A cleaned crop with less ink than this fraction is blank -> 0, the model isn't asked
+BLANK_LIMIT = 0.005
 
 # The vision model to use - exact tag, so every machine uses the same one
 VLM_MODEL = "qwen3-vl:4b-instruct"
@@ -65,6 +69,13 @@ def count_tallies(image, model=VLM_MODEL):
     Returns the count as an int, or None if the reply isn't a clean number
     (or is unbelievably large) - None means "needs review", never a guess.
     """
+
+    black_pixel = np.count_nonzero(image == 0)
+    total_pixel = image.size
+    black_per_cell = black_pixel/total_pixel
+    if black_per_cell <= BLANK_LIMIT:
+        return 0
+
     reply = ask_vlm(image, COUNT_PROMPT, model)
     if not re.fullmatch(r"\d+", reply):               # only digits, nothing else
         return None
@@ -80,7 +91,8 @@ if __name__ == "__main__":
     print(f"Ollama is running and {VLM_MODEL} is ready")
 
     import sys
+    from image_prep import black_on_white
     path = sys.argv[1]                                  # the image file given on the command line
-    image = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    image = black_on_white(cv2.imread(path, cv2.IMREAD_GRAYSCALE))
     print("reply:", repr(ask_vlm(image, COUNT_PROMPT)))
     print("count:", count_tallies(image))
