@@ -24,7 +24,9 @@ I am developing COPPUS to automate that transcription workflow while preserving 
 
 ## Video Demonstration
 
-*Coming soon: a narrated demonstration using blank forms, showing table detection, cell identification, and the output structure.*
+[▶ Watch the narrated COPPUS demonstration](https://youtu.be/gt7GhsZ5wsg)
+
+Demonstrates table detection and dynamic checkbox-cell identification using blank COPUS forms to protect research confidentiality.
 
 ## Key Features
 
